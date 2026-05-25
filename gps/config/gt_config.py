@@ -70,3 +70,17 @@ def set_cfg_gt(cfg):
     cfg.gt.bigbird.block_size = 3
 
     cfg.gt.bigbird.layer_norm_eps = 1e-6
+
+    # Gated DeltaNet specific options.
+    cfg.gt.pe_dim_x = 16
+    cfg.gt.pe_dim_rwse = 6
+    cfg.gt.pe_dim_lap = 6
+    cfg.gt.pe_dim_deg = 4
+    cfg.gt.gdn_short_conv = False
+    cfg.gt.gdn_head_dim = 16
+    cfg.gt.gdn_expand_v = 2
+    cfg.gt.dual_fla = True
+    cfg.gt.perm_ensemble = 1
+    cfg.gt.perm_pct = 20
+    cfg.gt.perm_lambda = 0.01
+    cfg.gt.gdn_fusion = "gate"  # "sum" or "gate"

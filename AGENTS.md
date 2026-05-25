@@ -1,235 +1,59 @@
-# Agent Guidelines for GPS Repository
+# GPS — Agent Guidelines
 
-This file provides guidelines for AI coding agents working in this repository.
-
-## Project Overview
-
-GPS (Graph Positional Encoding with Self-Attention) is a Graph Neural Network framework built on PyTorch Geometric. It implements various positional encodings (RWSE, LapPE, etc.) combined with transformer-style attention for graph representation learning.
-
-## Build & Run Commands
-
-### Environment Setup
+## Setup & Run
 
 ```bash
-# Install dependencies with pixi
-pixi install
-
-# Activate environment
-pixi shell
-```
-
-### Running Experiments
-
-```bash
-# Train with a config file
+pixi install               # install env (all deps in pixi.toml, never pip)
 pixi run python main.py --cfg configs/GPS/zinc-GPS+RWSE.yaml wandb.use=False
-
-# Run with multiple seeds
 pixi run python main.py --cfg configs/GPS/zinc-GPS+RWSE.yaml --repeat 5 wandb.use=False
 ```
 
-### Running Tests
+## Tests
 
 ```bash
-# Run all unit tests
-python -m pytest unittests/
-
-# Run all unit tests with unittest
-python -m unittest discover -s unittests
-
-# Run a single test file
-python -m unittest unittests.test_eigvecs
-
-# Run a specific test
-python -m unittest unittests.test_eigvecs.TestEigvecsNormalization.test_L1
+pixi run python -m unittest discover -s unittests   # all 19 tests
+pixi run python -m unittest unittests.test_eigvecs   # single file
+pixi run python -m unittest unittests.test_eigvecs.TestEigvecsNormalization.test_L1
 ```
 
-## Code Style Guidelines
+## Code Quality
 
-### Formatting
-
-- **Use Black** for code formatting (version >= 26.1.0)
-- Maximum line length: 88 characters (Black default)
-- Run `black .` before committing
-
-### Import Order
-
-1. Standard library imports
-2. Third-party imports (torch, numpy, sklearn, etc.)
-3. Local/graphgps imports
-
-```python
-# Good example
-import os
-import logging
-from typing import List, Optional
-
-import torch
-import torch.nn as nn
-import numpy as np
-from sklearn.metrics import mean_squared_error
-
-import graphgps
-from graphgps.logger import CustomLogger
-from graphgps.metrics_ogb import some_metric
+```bash
+pixi run black .           # formatter (88 char line length)
 ```
 
-### Naming Conventions
+## Architecture
 
-- **Variables/functions**: `snake_case` (e.g., `def get_feature_encoder()`)
-- **Classes**: `PascalCase` (e.g., `class GPSLayer(nn.Module)`)
-- **Constants**: `UPPER_SNAKE_CASE` (e.g., `MAX_HIDDEN_DIM = 256`)
-- **Private methods**: prefix with underscore (e.g., `_compute_embedding()`)
+- **Package**: `gps/` (imported as `import gps` in `main.py:6` for auto-registration)
+- **Auto-registration**: `gps/*/__init__.py` auto-discovers `.py` files via glob; `gps/__init__.py` does `from .subpkg import *`
+- **Registration decorators**: `@register_network("Name")` in `gps/network/`, `@register_node_encoder("Name")` in `gps/encoder/`, `@register_head("Name")` in `gps/head/`
+- **Config**: YACS system — YAML configs under `configs/`, default values set via `@register_config("name")` in `gps/config/*.py`
+- **Entry point**: `main.py` → `gps/__init__.py` (registers custom modules) → `torch_geometric.graphgym` pipeline
 
-### Type Hints
+### Model selection
 
-- Add type hints for function parameters and return values when beneficial
-- Use `Optional[X]` instead of `X | None` for Python 3.13 compatibility
-- Common types: `List`, `Dict`, `Tuple`, `Optional`, `Union`
+`model.type` in YAML selects the registered network (e.g. `GPSModel`, `LinearGraphTransformer`). `gnn.head` selects the prediction head.
 
-```python
-def process_graph(
-    x: torch.Tensor,
-    edge_index: torch.Tensor,
-    num_nodes: Optional[int] = None,
-) -> Dict[str, torch.Tensor]:
-    ...
+### Key config wiring
+
+`cfg.gt.dim_hidden` **must** equal `cfg.gnn.dim_inner` (enforced by `GPSModel.__init__`).
+
+## LGT (Linear Graph Transformer) models
+
+Custom linear-attention-based model with dependency `flash-linear-attention` in `pixi.toml`. Naming: `LGT_<AttentionName>`. Structure:
+
+```
+gps/encoder/linear_graph_transformer_pe_encoder.py  — LinearGraphTransformerPEEncoder (linear PE projector)
+gps/layer/linear_graph_transformer_layer.py         — LinearGraphTransformerLayer (dual GDN + FFN, Pre-Norm)
+gps/network/linear_graph_transformer.py             — LinearGraphTransformer (@register_network)
 ```
 
-### Error Handling
+Config examples: `configs/GPS/zinc-LGT+RWSE.yaml`, `configs/GPS/nci1-LGT.yaml`, `configs/GPS/nci1-LGT-sum.yaml`.
 
-- Use specific exceptions instead of bare `except:`
-- Include meaningful error messages
-- Validate inputs at function boundaries
+Key `cfg.gt.*` params: `pe_dim_x/rwse/lap/deg`, `gdn_short_conv`, `gdn_head_dim`, `gdn_expand_v`, `dual_fla`, `gdn_fusion`, `perm_ensemble`, `perm_pct`, `perm_lambda`.
 
-```python
-# Good
-def load_config(cfg_path: str) -> dict:
-    if not os.path.exists(cfg_path):
-        raise FileNotFoundError(f"Config file not found: {cfg_path}")
-    ...
+## Notes
 
-# Avoid
-def load_config(cfg_path):
-    try:
-        ...
-    except:
-        pass
-```
-
-### PyTorch Conventions
-
-- Use `nn.Module` for neural network layers
-- Call `super().__init__()` in `__init__` methods
-- Use `self.register_buffer()` for non-learnable tensors
-- Use `self.register_parameter()` for learnable parameters
-
-```python
-class CustomLayer(nn.Module):
-    def __init__(self, in_dim: int, out_dim: int):
-        super().__init__()
-        self.linear = nn.Linear(in_dim, out_dim)
-        self.norm = nn.BatchNorm1d(out_dim)
-        self.register_buffer('scale', torch.ones(1))
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.norm(self.linear(x)) * self.scale
-```
-
-### Logging
-
-- Use the logging module for important information
-- Use appropriate log levels: `logging.debug()`, `logging.info()`, `logging.warning()`, `logging.error()`
-- Include context in log messages
-
-```python
-logger = logging.getLogger(__name__)
-
-logger.info(f"Loaded dataset '{dataset_name}' with {num_graphs} graphs")
-logger.warning(f"Expected undirected edges, got {num_directed} directed edges")
-```
-
-### Documentation
-
-- Use docstrings for public functions and classes
-- Follow Google or NumPy docstring style
-- Include Args, Returns, and Raises sections for complex functions
-
-```python
-def compute_positional_encoding(
-    edge_index: torch.Tensor,
-    num_nodes: int,
-    dim_pe: int,
-) -> torch.Tensor:
-    """Compute random walk structural encoding for graph nodes.
-
-    Args:
-        edge_index: Graph edge indices (2, num_edges)
-        num_nodes: Number of nodes in the graph
-        dim_pe: Dimension of positional encoding
-
-    Returns:
-        Positional encoding tensor of shape (num_nodes, dim_pe)
-    """
-    ...
-```
-
-### Git Conventions
-
-- Make focused, atomic commits
-- Use meaningful commit messages
-- Do not commit large files, generated outputs, or sensitive data
-- Add relevant file patterns to `.gitignore`
-
-### Performance Considerations
-
-- Use `torch.no_grad()` for inference
-- Use `@torch.jit.script` for performance-critical functions
-- Prefer in-place operations when safe (e.g., `x.relu_()` vs `F.relu(x)`)
-- Use `torch.jit.script` for model inference when possible
-
-### Testing Guidelines
-
-- Place tests in `unittests/` directory
-- Use `unittest.TestCase` class structure
-- Test edge cases and error conditions
-- Use `torch.testing.assert_close()` for tensor comparisons
-- Use `np.testing.assert_array_almost_equal()` for numpy arrays
-
-```python
-class TestMyFunction(unittest.TestCase):
-    def test_basic_case(self):
-        result = my_function(input_data)
-        expected = torch.tensor([1.0, 2.0, 3.0])
-        torch.testing.assert_close(result, expected)
-
-    def test_error_case(self):
-        with self.assertRaises(ValueError):
-            my_function(invalid_input)
-```
-
-## Common Patterns
-
-### Config-Based Training
-
-The project uses YACS configuration system. Configs are stored in YAML files under `configs/`. Key config sections:
-
-- `dataset`: Data loading and preprocessing
-- `model`: Model architecture
-- `train`: Training loop settings
-- `optim`: Optimizer and scheduler
-
-### Positional Encodings
-
-This project implements multiple positional encodings:
-- `RWSE`: Random Walk Structural Encoding
-- `LapPE`: Laplacian Positional Encoding
-- `EquivStableLapPE`: Equivariant Stable Laplacian PE
-- `SignNet`: Signnet positional encoding
-
-### Model Architecture
-
-The main model is `GPSModel` combining:
-- Node/edge encoders
-- Multiple `GPSLayer` layers (GNN + attention)
-- Graph head for final prediction
+- Only `pixi` for deps — pip installs will not work (system site-packages read-only)
+- Tests download datasets on first run (NCI1 for test_eigvecs)
+- Python 3.13, CUDA 12.9
