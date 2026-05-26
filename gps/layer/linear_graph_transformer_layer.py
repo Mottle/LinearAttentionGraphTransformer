@@ -10,9 +10,10 @@ class FeatureFusion(nn.Module):
     """Feature fusion module for combining global and structural channels.
 
     Modes:
-        "sum":   h_in + h_struct + h_global  (default, no extra params)
+        "sum":   h_in + h_struct + h_global
         "gate":  g = sigma(Linear(concat[h_struct, h_global])),
                  h = h_in + g * h_struct + (1-g) * h_global
+        "dense": h = h_in + MLP(concat[h_struct, h_global])
     """
 
     def __init__(self, dim_h):
@@ -20,16 +21,24 @@ class FeatureFusion(nn.Module):
         self.mode = getattr(cfg.gt, "gdn_fusion", "gate")
         if self.mode == "gate":
             self.fusion_linear = nn.Linear(dim_h * 2, dim_h, bias=True)
+        elif self.mode == "dense":
+            self.fusion_mlp = nn.Sequential(
+                nn.Linear(dim_h * 2, dim_h, bias=True),
+                nn.ReLU(),
+                nn.Linear(dim_h, dim_h, bias=True),
+            )
         elif self.mode != "sum":
             raise ValueError(f"Unknown gdn_fusion mode: {self.mode}")
 
     def forward(self, h_in, h_struct, h_global):
         if self.mode == "sum":
             return h_in + h_struct + h_global
-        gate = torch.sigmoid(
-            self.fusion_linear(torch.cat([h_struct, h_global], dim=-1))
-        )
-        return h_in + gate * h_struct + (1 - gate) * h_global
+        if self.mode == "gate":
+            gate = torch.sigmoid(
+                self.fusion_linear(torch.cat([h_struct, h_global], dim=-1))
+            )
+            return h_in + gate * h_struct + (1 - gate) * h_global
+        return h_in + self.fusion_mlp(torch.cat([h_struct, h_global], dim=-1))
 
 
 class LinearGraphTransformerLayer(nn.Module):

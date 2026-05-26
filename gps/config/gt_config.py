@@ -83,4 +83,4 @@ def set_cfg_gt(cfg):
     cfg.gt.perm_ensemble = 1
     cfg.gt.perm_pct = 20
     cfg.gt.perm_lambda = 0.01
-    cfg.gt.gdn_fusion = "gate"  # "sum" or "gate"
+    cfg.gt.gdn_fusion = "gate"  # "sum", "gate", or "dense"
