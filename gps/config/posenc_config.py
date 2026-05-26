@@ -89,3 +89,42 @@ def set_cfg_posenc(cfg):
 
     # Override default, electrostatic kernel has fixed set of 10 measures.
     cfg.posenc_ElstaticSE.kernel.times_func = "range(10)"
+
+    # k-DFS positional encoding (k-anchor DFS ordering).
+    cfg.posenc_KDFS = CN()
+    cfg.posenc_KDFS.enable = False
+    cfg.posenc_KDFS.k_anchors = 5
+    cfg.posenc_KDFS.seed = 0
+    cfg.posenc_KDFS.dim_pe = 16
+    cfg.posenc_KDFS.model = "linear"
+    cfg.posenc_KDFS.layers = 1
+    cfg.posenc_KDFS.raw_norm_type = "none"
+    cfg.posenc_KDFS.pass_as_var = False
+
+    # k-BFS positional encoding (shortest-path distances to top-degree anchors).
+    cfg.posenc_KBFS = CN()
+    cfg.posenc_KBFS.enable = False
+    cfg.posenc_KBFS.k_anchors = 5
+    cfg.posenc_KBFS.dim_pe = 16
+    cfg.posenc_KBFS.model = "linear"
+    cfg.posenc_KBFS.layers = 1
+    cfg.posenc_KBFS.raw_norm_type = "none"
+    cfg.posenc_KBFS.pass_as_var = False
+
+    # Triangle counting positional encoding.
+    cfg.posenc_TriCount = CN()
+    cfg.posenc_TriCount.enable = False
+    cfg.posenc_TriCount.dim_pe = 4
+    cfg.posenc_TriCount.model = "linear"
+    cfg.posenc_TriCount.raw_norm_type = "none"
+    cfg.posenc_TriCount.pass_as_var = False
+
+    # Landmark distance positional encoding (shortest-path distances to p random landmarks).
+    cfg.posenc_Landmark = CN()
+    cfg.posenc_Landmark.enable = False
+    cfg.posenc_Landmark.p_landmarks = 64
+    cfg.posenc_Landmark.seed = 0
+    cfg.posenc_Landmark.dim_pe = 16
+    cfg.posenc_Landmark.model = "linear"
+    cfg.posenc_Landmark.raw_norm_type = "none"
+    cfg.posenc_Landmark.pass_as_var = False

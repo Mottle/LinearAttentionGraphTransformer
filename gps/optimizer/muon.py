@@ -255,13 +255,9 @@ def create_muon_optimizer(
 
     optimizers = []
     if muon_params:
-        optimizers.append(
-            Muon(muon_params, lr=base_lr, weight_decay=weight_decay)
-        )
+        optimizers.append(Muon(muon_params, lr=base_lr, weight_decay=weight_decay))
     if adamw_params:
-        optimizers.append(
-            AdamW(adamw_params, lr=base_lr, weight_decay=weight_decay)
-        )
+        optimizers.append(AdamW(adamw_params, lr=base_lr, weight_decay=weight_decay))
 
     if len(optimizers) == 1:
         return optimizers[0]

@@ -1,0 +1,60 @@
+out_dir: results
+metric_best: ap
+wandb:
+  use: False
+  project: peptides-func
+dataset:
+  format: OGB
+  name: peptides-functional
+  task: graph
+  task_type: classification_multilabel
+  transductive: False
+  node_encoder: True
+  node_encoder_name: Atom
+  node_encoder_bn: False
+  edge_encoder: True
+  edge_encoder_name: Bond
+  edge_encoder_bn: False
+posenc_KDFS:
+  enable: True
+  k_anchors: 5
+  model: linear
+  dim_pe: 16
+train:
+  mode: custom
+  batch_size: 128
+  eval_period: 1
+  ckpt_period: 100
+model:
+  type: LinearGraphTransformer
+  loss_fun: cross_entropy
+  graph_pooling: mean
+gt:
+  layer_type: LGT
+  layers: 4
+  n_heads: 4
+  dim_hidden: 64
+  dropout: 0.1
+  attn_dropout: 0.1
+  layer_norm: False
+  batch_norm: True
+  dual_fla: True
+  perm_ensemble: 1
+  pe_dim_dfs: 16
+  pe_dim_deg: 4
+gnn:
+  head: san_graph
+  layers_pre_mp: 0
+  layers_post_mp: 1
+  dim_inner: 64
+  batchnorm: True
+  act: lrelu_01
+  dropout: 0.1
+optim:
+  clip_grad_norm: True
+  optimizer: adamW
+  weight_decay: 1e-4
+  base_lr: 0.0003
+  max_epoch: 200
+  scheduler: cosine_with_warmup
+  num_warmup_epochs: 10

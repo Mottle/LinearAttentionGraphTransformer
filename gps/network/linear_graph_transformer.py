@@ -4,6 +4,7 @@ import torch.nn as nn
 import torch_geometric.graphgym.register as register
 from torch_geometric.graphgym.config import cfg
 from torch_geometric.graphgym.register import register_network
+from torch_geometric.utils import degree
 
 from gps.encoder.linear_graph_transformer_pe_encoder import (
     LinearGraphTransformerPEEncoder,
@@ -28,10 +29,38 @@ class LinearGraphTransformer(nn.Module):
         n_heads = cfg.gt.n_heads
 
         self.use_std_enc = _use_standard_encoder()
+        self.dim_deg = getattr(cfg.gt, "pe_dim_deg", 4)
+
+        # Extra PEs in standard encoder path
+        self._extra_pe = []
+        if cfg.posenc_KDFS.enable:
+            self._extra_pe.append(
+                ("KDFS", cfg.posenc_KDFS.k_anchors, getattr(cfg.gt, "pe_dim_kdfs", 4))
+            )
+        if cfg.posenc_KBFS.enable:
+            self._extra_pe.append(
+                ("KBFS", cfg.posenc_KBFS.k_anchors, getattr(cfg.gt, "pe_dim_kdfs", 4))
+            )
+        if cfg.posenc_TriCount.enable:
+            self._extra_pe.append(("TriCount", 1, getattr(cfg.gt, "pe_dim_kdfs", 4)))
+        if cfg.posenc_Landmark.enable:
+            self._extra_pe.append(
+                (
+                    "Landmark",
+                    cfg.posenc_Landmark.p_landmarks,
+                    getattr(cfg.gt, "pe_dim_landmark", 16),
+                )
+            )
+
         if self.use_std_enc:
             self.encoder = FeatureEncoder(dim_in)
             self.total_pe_dim = self.encoder.dim_in
-            self.proj = nn.Identity()
+            if self._extra_pe:
+                self.fc_deg_pe = nn.Linear(1, dim_h)
+                for name, n_feats, n_dim in self._extra_pe:
+                    setattr(self, f"fc_{name.lower()}", nn.Linear(n_feats, dim_h))
+            else:
+                self.proj = nn.Identity()
         else:
             self.encoder = LinearGraphTransformerPEEncoder(dim_in, dim_h)
             self.total_pe_dim = self.encoder.total_dim
@@ -80,7 +109,20 @@ class LinearGraphTransformer(nn.Module):
 
     def forward(self, batch):
         batch = self.encoder(batch)
-        batch.x = self.proj(batch.x)
+
+        if self.use_std_enc and self._extra_pe:
+            N = batch.x.size(0)
+            h = batch.x
+            for name, n_feats, n_dim in self._extra_pe:
+                raw = getattr(batch, f"pestat_{name}", None)
+                if raw is None or raw.size(0) != N:
+                    raw = torch.zeros(N, n_feats, device=batch.x.device)
+                h = h + getattr(self, f"fc_{name.lower()}")(raw)
+            deg = degree(batch.edge_index[0], num_nodes=N).float().view(-1, 1)
+            h = h + self.fc_deg_pe(deg)
+            batch.x = h
+        else:
+            batch.x = self.proj(batch.x)
 
         edge_index = batch.edge_index
         edge_attr = batch.edge_attr if hasattr(batch, "edge_attr") else None

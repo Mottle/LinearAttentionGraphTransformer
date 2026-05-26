@@ -17,6 +17,9 @@ from gps.encoder.type_dict_encoder import TypeDictNodeEncoder
 from gps.encoder.linear_node_encoder import LinearNodeEncoder
 from gps.encoder.equivstable_laplace_pos_encoder import EquivStableLapPENodeEncoder
 from gps.encoder.graphormer_encoder import GraphormerEncoder
+from gps.encoder.kdfs_pos_encoder import KDFSNodeEncoder
+from gps.encoder.kbfs_pos_encoder import KBFSNodeEncoder
+from gps.encoder.tricount_pos_encoder import TriCountNodeEncoder
 
 
 def concat_node_encoders(encoder_classes, pe_enc_names):
@@ -125,6 +128,9 @@ pe_encs = {
     "SignNet": SignNetNodeEncoder,
     "EquivStableLapPE": EquivStableLapPENodeEncoder,
     "GraphormerBias": GraphormerEncoder,
+    "KDFS": KDFSNodeEncoder,
+    "KBFS": KBFSNodeEncoder,
+    "TriCount": TriCountNodeEncoder,
 }
 
 # Concat dataset-specific and PE encoders.

@@ -3,6 +3,18 @@ import os
 import torch
 import logging
 
+import torch_geometric.data as pyg_data
+
+original_torch_load = torch.load
+
+
+def _patched_load(*args, **kwargs):
+    kwargs.setdefault("weights_only", False)
+    return original_torch_load(*args, **kwargs)
+
+
+torch.load = _patched_load
+
 import gps  # noqa, register custom modules
 from gps.agg_runs import agg_runs
 from gps.optimizer.extra_optimizers import ExtendedSchedulerConfig

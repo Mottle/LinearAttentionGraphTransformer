@@ -143,7 +143,9 @@ class PeptidesStructuralDataset(InMemoryDataset):
             data.edge_index = torch.from_numpy(graph["edge_index"]).to(torch.int64)
             data.edge_attr = torch.from_numpy(graph["edge_feat"]).to(torch.int64)
             data.x = torch.from_numpy(graph["node_feat"]).to(torch.int64)
-            data.y = torch.Tensor([y])
+            data.y = torch.tensor(
+                y.tolist() if hasattr(y, "tolist") else [y], dtype=torch.float
+            )
 
             data_list.append(data)
 

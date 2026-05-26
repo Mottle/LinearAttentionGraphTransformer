@@ -84,3 +84,5 @@ def set_cfg_gt(cfg):
     cfg.gt.perm_pct = 20
     cfg.gt.perm_lambda = 0.01
     cfg.gt.gdn_fusion = "gate"  # "sum", "gate", or "dense"
+    cfg.gt.pe_dim_kdfs = 4
+    cfg.gt.pe_dim_landmark = 16

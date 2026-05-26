@@ -47,6 +47,10 @@ def compute_posenc_stats(data, pe_types, is_undirected, cfg):
             "HKfullPE",
             "ElstaticSE",
             "GraphormerBias",
+            "KDFS",
+            "KBFS",
+            "TriCount",
+            "Landmark",
         ]:
             raise ValueError(f"Unexpected PE stats selection {t} in {pe_types}")
 
@@ -153,6 +157,27 @@ def compute_posenc_stats(data, pe_types, is_undirected, cfg):
     if "GraphormerBias" in pe_types:
         data = graphormer_pre_processing(
             data, cfg.posenc_GraphormerBias.num_spatial_types
+        )
+
+    if "KDFS" in pe_types:
+        k = cfg.posenc_KDFS.k_anchors
+        dfs_seed = cfg.posenc_KDFS.seed
+        data.pestat_KDFS = get_kdfs_encoding(
+            data.edge_index, N, k_anchors=k, seed=dfs_seed
+        )
+
+    if "KBFS" in pe_types:
+        k = cfg.posenc_KBFS.k_anchors
+        data.pestat_KBFS = get_kbfs_encoding(data.edge_index, N, k_anchors=k)
+
+    if "TriCount" in pe_types:
+        data.pestat_TriCount = get_triangle_counts(data.edge_index, N)
+
+    if "Landmark" in pe_types:
+        p = cfg.posenc_Landmark.p_landmarks
+        seed = cfg.posenc_Landmark.seed
+        data.pestat_Landmark = get_landmark_encoding(
+            data.edge_index, N, p_landmarks=p, seed=seed
         )
 
     return data
@@ -437,3 +462,202 @@ def eigvec_normalizer(EigVecs, EigVals, normalization="L2", eps=1e-12):
     EigVecs = EigVecs / denom
 
     return EigVecs
+
+
+def get_kdfs_encoding(
+    edge_index: torch.Tensor,
+    num_nodes: int,
+    k_anchors: int = 5,
+    seed: int = 0,
+) -> torch.Tensor:
+    """Compute k-DFS positional encoding for each node.
+
+    For each of k randomly-selected anchor nodes, runs a single-source DFS
+    and records (dfn / N, depth / max_depth) for every node.
+
+    Args:
+        edge_index: (2, E) graph edges
+        num_nodes: number of nodes N
+        k_anchors: number of random anchor nodes
+        seed: RNG seed for reproducible anchor selection
+
+    Returns:
+        Tensor (N, 2 * k_anchors) of DFS features.
+    """
+    rng = torch.Generator().manual_seed(seed)
+
+    # Build adjacency list
+    adj = [[] for _ in range(num_nodes)]
+    for i in range(edge_index.size(1)):
+        u, v = edge_index[0, i].item(), edge_index[1, i].item()
+        adj[u].append(v)
+        adj[v].append(u)
+
+    features = []
+    anchor_ids = torch.randperm(num_nodes, generator=rng)[:k_anchors]
+
+    for anchor in anchor_ids.tolist():
+        dfn = torch.full((num_nodes,), -1, dtype=torch.float)
+        depth = torch.full((num_nodes,), -1, dtype=torch.float)
+        visited = torch.zeros(num_nodes, dtype=torch.bool)
+        counter = 0
+
+        stack = [(anchor, 0)]
+        while stack:
+            node, d = stack.pop()
+            if visited[node]:
+                continue
+            visited[node] = True
+            dfn[node] = counter
+            depth[node] = d
+            counter += 1
+
+            nbs = sorted(adj[node], reverse=True)
+            for nb in nbs:
+                if not visited[nb]:
+                    stack.append((nb, d + 1))
+
+        max_depth = depth[depth >= 0].max().item() if (depth >= 0).any() else 1
+        dfn = dfn / max(num_nodes, 1)
+        depth = torch.where(depth >= 0, depth / max(max_depth, 1), -1.0)
+        features.append(dfn.unsqueeze(1))
+
+    return torch.cat(features, dim=-1)
+
+
+def get_kbfs_encoding(
+    edge_index: torch.Tensor,
+    num_nodes: int,
+    k_anchors: int = 5,
+) -> torch.Tensor:
+    """Compute k-BFS positional encoding.
+
+    Selects the top-degree nodes as anchors, runs BFS from each anchor,
+    records shortest-path distance for each node (normalized by max_dist).
+
+    Args:
+        edge_index: (2, E) graph edges
+        num_nodes: number of nodes N
+        k_anchors: number of anchors (top-degree)
+
+    Returns:
+        Tensor (N, k_anchors) of BFS distances.
+    """
+    deg = torch.zeros(num_nodes, dtype=torch.long)
+    deg.index_add_(0, edge_index[0], torch.ones(edge_index.size(1), dtype=torch.long))
+    anchor_ids = deg.argsort(descending=True)[:k_anchors]
+
+    adj = [[] for _ in range(num_nodes)]
+    for i in range(edge_index.size(1)):
+        u, v = edge_index[0, i].item(), edge_index[1, i].item()
+        adj[u].append(v)
+        adj[v].append(u)
+
+    features = []
+    for anchor in anchor_ids.tolist():
+        dist = torch.full((num_nodes,), -1, dtype=torch.float)
+        dist[anchor] = 0
+        queue = [anchor]
+        for cur in queue:
+            for nb in adj[cur]:
+                if dist[nb] < 0:
+                    dist[nb] = dist[cur] + 1
+                    queue.append(nb)
+
+        max_dist = dist[dist >= 0].max().item() if (dist >= 0).any() else 1
+        dist = torch.where(dist >= 0, dist / max(max_dist, 1), -1.0)
+        features.append(dist.unsqueeze(1))
+
+    return torch.cat(features, dim=-1)
+
+
+def get_triangle_counts(
+    edge_index: torch.Tensor,
+    num_nodes: int,
+) -> torch.Tensor:
+    """Count the number of triangles each node participates in.
+
+    For each node v, counts how many pairs of its neighbors are directly
+    connected by an edge.
+
+    Args:
+        edge_index: (2, E) graph edges
+        num_nodes: number of nodes N
+
+    Returns:
+        Tensor (N, 1) of triangle counts per node.
+    """
+    adj = [set() for _ in range(num_nodes)]
+    for i in range(edge_index.size(1)):
+        u, v = edge_index[0, i].item(), edge_index[1, i].item()
+        adj[u].add(v)
+        adj[v].add(u)
+
+    counts = torch.zeros(num_nodes, dtype=torch.long)
+    for v in range(num_nodes):
+        nbs = sorted(adj[v])
+        for i in range(len(nbs)):
+            u = nbs[i]
+            for j in range(i + 1, len(nbs)):
+                w = nbs[j]
+                if w in adj[u]:
+                    counts[v] += 1
+
+    return counts.float().unsqueeze(1)
+
+
+def get_landmark_encoding(
+    edge_index: torch.Tensor,
+    num_nodes: int,
+    p_landmarks: int = 64,
+    seed: int = 0,
+) -> torch.Tensor:
+    """Compute landmark-based positional encoding.
+
+    Selects p landmark nodes via degree-weighted sampling, runs BFS from each,
+    and records the shortest-path distance to each landmark for every node.
+
+    Args:
+        edge_index: (2, E) graph edges
+        num_nodes: number of nodes N
+        p_landmarks: number of landmark nodes
+        seed: RNG seed for reproducible sampling
+
+    Returns:
+        Tensor (N, p_landmarks) of distances.
+    """
+    rng = torch.Generator().manual_seed(seed)
+
+    deg = torch.zeros(num_nodes, dtype=torch.float)
+    deg.index_add_(0, edge_index[0], torch.ones(edge_index.size(1)))
+    weights = deg + 1e-8
+
+    n_landmarks = min(p_landmarks, num_nodes)
+    landmark_ids = torch.multinomial(
+        weights, n_landmarks, generator=rng, replacement=False
+    )
+
+    adj = [[] for _ in range(num_nodes)]
+    for i in range(edge_index.size(1)):
+        u, v = edge_index[0, i].item(), edge_index[1, i].item()
+        adj[u].append(v)
+        adj[v].append(u)
+
+    result = torch.full((num_nodes, p_landmarks), 1.0, dtype=torch.float)
+    for i, anchor in enumerate(landmark_ids.tolist()):
+        dist = [-1.0] * num_nodes
+        dist[anchor] = 0.0
+        queue = [anchor]
+        for cur in queue:
+            d_cur = dist[cur]
+            for nb in adj[cur]:
+                if dist[nb] < 0:
+                    dist[nb] = d_cur + 1.0
+                    queue.append(nb)
+
+        max_dist = max(d for d in dist if d >= 0)
+        if max_dist > 0:
+            dist = [d / max_dist for d in dist]
+        result[:, i] = torch.tensor(dist, dtype=torch.float)
+
+    return result

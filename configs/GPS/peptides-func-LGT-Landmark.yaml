@@ -1,0 +1,65 @@
+out_dir: results
+metric_best: ap
+metric_agg: argmax
+wandb:
+  use: False
+dataset:
+  format: OGB
+  name: peptides-functional
+  task: graph
+  task_type: classification_multilabel
+  transductive: False
+  node_encoder: True
+  node_encoder_name: TypeDictNode
+  node_encoder_num_types: 21
+  node_encoder_bn: False
+  edge_encoder: True
+  edge_encoder_name: Bond
+  edge_encoder_bn: False
+  split_mode: standard
+posenc_Landmark:
+  enable: True
+  p_landmarks: 64
+  seed: 0
+  dim_pe: 16
+  model: linear
+  raw_norm_type: none
+  pass_as_var: False
+train:
+  mode: custom
+  batch_size: 128
+  eval_period: 1
+  ckpt_period: 200
+model:
+  type: LinearGraphTransformer
+  loss_fun: cross_entropy
+  graph_pooling: mean
+gt:
+  layer_type: LGT
+  layers: 5
+  n_heads: 4
+  dim_hidden: 64
+  dropout: 0.1
+  attn_dropout: 0.1
+  layer_norm: False
+  batch_norm: True
+  dual_fla: True
+  perm_ensemble: 1
+gnn:
+  head: san_graph
+  layers_pre_mp: 0
+  layers_post_mp: 3
+  dim_inner: 64
+  batchnorm: True
+  act: lrelu_01
+  dropout: 0.1
+  agg: mean
+  normalize_adj: False
+optim:
+  clip_grad_norm: True
+  optimizer: adamW
+  weight_decay: 1e-4
+  base_lr: 0.001
+  max_epoch: 200
+  scheduler: cosine_with_warmup
+  num_warmup_epochs: 20
