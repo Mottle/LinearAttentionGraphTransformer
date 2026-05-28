@@ -86,3 +86,13 @@ def set_cfg_gt(cfg):
     cfg.gt.gdn_fusion = "gate"  # "sum", "gate", or "dense"
     cfg.gt.pe_dim_kdfs = 4
     cfg.gt.pe_dim_landmark = 16
+
+    # Polynormer-specific options.
+    cfg.gt.local_layers = 5
+    cfg.gt.global_layers = 2
+    cfg.gt.in_dropout = 0.15
+    cfg.gt.global_dropout = -1.0  # -1 means same as gt.dropout
+    cfg.gt.beta = -1.0  # <0 => learnable; >=0 => fixed constant
+    cfg.gt.pre_ln = False
+    cfg.gt.qk_shared = True
+    cfg.gt.activation = "relu"  # "relu", "elu", "lrelu_01", "none", etc.

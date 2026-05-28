@@ -105,10 +105,10 @@ class LinearGraphTransformerLayer(nn.Module):
                 torch.ones(edge_index.size(1), device=h.device), dst, dim_size=N
             ).view(-1, 1)
             h_neighbor = h_neighbor / (deg + 1e-8)
-            h_struct, *_ = self.gdn_struct(h_neighbor.unsqueeze(0))
+            h_struct, *_ = self.gdn_struct(h_neighbor.unsqueeze(0).contiguous())
             h_struct = h_struct.squeeze(0)
 
-        h_global, *_ = self.gdn_global(h.unsqueeze(0))
+        h_global, *_ = self.gdn_global(h.unsqueeze(0).contiguous())
         h_global = h_global.squeeze(0)
 
         h = self.fusion(h_in, h_struct, h_global)
